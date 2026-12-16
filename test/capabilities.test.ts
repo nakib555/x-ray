@@ -4,6 +4,7 @@ import { runApprovedCommand } from "../src/command-runner.js";
 import { applyPatch, proposePatch } from "../src/change-engine.js";
 import { RegexFallbackAdapter, getParserCapabilities } from "../src/parser-adapters.js";
 import { inspectPage } from "../src/visual-observer.js";
+import { diagnoseCommand, inspectEnvironment } from "../src/environment-capabilities.js";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -70,5 +71,28 @@ describe("v0.4 guarded capabilities", () => {
     delete process.env.XRAY_ENABLE_BROWSER;
     try { await expect(inspectPage("https://example.com", false)).rejects.toThrow("disabled"); }
     finally { if (old === undefined) delete process.env.XRAY_ENABLE_BROWSER; else process.env.XRAY_ENABLE_BROWSER = old; }
+  });
+
+  it("profiles the environment without enabling command execution", async () => {
+    const profile = await inspectEnvironment(process.cwd());
+    expect(profile.operatingSystem.platform).toBe(process.platform);
+    expect(profile.runtime.node).toBe(process.version);
+    expect(profile.restrictions.executionEnabled).toBe(false);
+    expect(profile.executables.some((probe) => probe.executable === "node" && probe.available)).toBe(true);
+  });
+
+  it("diagnoses an allowlist restriction without running the command", async () => {
+    const oldEnabled = process.env.XRAY_ENABLE_EXECUTION;
+    const oldAllowlist = process.env.XRAY_ALLOWED_COMMANDS;
+    process.env.XRAY_ENABLE_EXECUTION = "1";
+    process.env.XRAY_ALLOWED_COMMANDS = "node";
+    try {
+      const result = await diagnoseCommand("npm --version", process.cwd());
+      expect(result.status).toBe("prohibited");
+      expect(result.reason).toContain("not in XRAY_ALLOWED_COMMANDS");
+    } finally {
+      if (oldEnabled === undefined) delete process.env.XRAY_ENABLE_EXECUTION; else process.env.XRAY_ENABLE_EXECUTION = oldEnabled;
+      if (oldAllowlist === undefined) delete process.env.XRAY_ALLOWED_COMMANDS; else process.env.XRAY_ALLOWED_COMMANDS = oldAllowlist;
+    }
   });
 });

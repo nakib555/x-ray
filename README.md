@@ -77,9 +77,17 @@ Reload the client after changing its MCP configuration. Use Agent mode in Gemini
 XRAY_ROOT=/absolute/path/to/project npm run http
 ```
 
-The local endpoint is `http://127.0.0.1:3000/mcp`. The health endpoint is `/health`.
+The HTTP transport requires a bearer token of at least 32 characters. Generate one and start the local endpoint with:
 
-Remote Gemini API integrations require a reachable HTTPS Streamable HTTP endpoint. Add authentication and network restrictions before exposing X-RAY outside the local machine. The HTTP server does not provide authentication by itself.
+```bash
+XRAY_ROOT=/absolute/path/to/project \
+XRAY_HTTP_AUTH_TOKEN="$(openssl rand -hex 32)" \
+npm run http
+```
+
+The local endpoint is `http://127.0.0.1:3000/mcp`; send `Authorization: Bearer <token>` with every request, including `/health`.
+
+The server binds to loopback by default. To bind to a non-loopback `HOST`, you must explicitly set `XRAY_HTTP_ALLOW_REMOTE=1` and provide network restrictions such as a firewall, private network, or reverse proxy with HTTPS. Authentication remains mandatory; do not expose the plain HTTP listener directly to the public internet.
 
 ## Agent-efficient workflow
 
