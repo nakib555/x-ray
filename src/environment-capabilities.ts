@@ -80,13 +80,18 @@ export async function diagnoseCommand(command: string, root = process.cwd()) {
   const executable = path.basename(command.trim().split(/\s+/)[0] ?? "");
   const profile = await inspectEnvironment(root);
   const probe = profile.executables.find(item => item.executable === executable);
-  const allowed = profile.restrictions.allowedCommands.includes(executable);
+  const executableAvailable = probe?.available === true;
+  const executionEnabled = profile.restrictions.executionEnabled;
+  const allowedByPolicy = profile.restrictions.allowedCommands.includes(executable);
   const alternatives = (ALTERNATIVES[executable] ?? []).filter(alternative => {
     const candidate = alternative.split(/\s+/)[0];
     return profile.executables.some(item => item.executable === candidate && item.available);
   });
-  let status: "available" | "unavailable" | "prohibited" = "unavailable";
-  if (probe?.available && (!profile.restrictions.executionEnabled || allowed)) status = profile.restrictions.executionEnabled && !allowed ? "prohibited" : "available";
-  if (probe?.available && profile.restrictions.executionEnabled && !allowed) status = "prohibited";
-  return { command, executable, status, reason: status === "available" ? "Executable is present and compatible with the current policy." : status === "prohibited" ? "Executable is present but is not in XRAY_ALLOWED_COMMANDS." : "Executable was not discovered through the supported capability probe.", alternatives, profile: { workingDirectory: profile.workingDirectory, shell: profile.shell, executionEnabled: profile.restrictions.executionEnabled, allowedCommands: profile.restrictions.allowedCommands, timeoutMs: profile.restrictions.defaultTimeoutMs, maxOutputBytes: profile.restrictions.maxOutputBytes } };
+  let status: "available" | "unavailable" | "prohibited" | "disabled" = "unavailable";
+  if (!executableAvailable) status = "unavailable";
+  else if (!executionEnabled) status = "disabled";
+  else if (!allowedByPolicy) status = "prohibited";
+  else status = "available";
+  const reason = status === "available" ? "Executable is present, execution is enabled, and the command is allowed by policy." : status === "disabled" ? "Executable is present, but X-RAY command execution is disabled." : status === "prohibited" ? "Executable is present, but the command is not in XRAY_ALLOWED_COMMANDS." : "Executable was not discovered through the supported capability probe.";
+  return { command, executable, executableAvailable, executionEnabled, allowedByPolicy, status, reason, alternatives, profile: { workingDirectory: profile.workingDirectory, shell: profile.shell, executionEnabled, allowedCommands: profile.restrictions.allowedCommands, timeoutMs: profile.restrictions.defaultTimeoutMs, maxOutputBytes: profile.restrictions.maxOutputBytes } };
 }

@@ -184,6 +184,10 @@ npm run dev
 
 The project has no telemetry. The rebuildable `.xray/` directory and generated `dist/` directory are ignored by Git.
 
+Normal incremental scans use file metadata as a performance hint and report `verification: "metadata-hints"`; they do not guarantee detection of a same-size, same-timestamp replacement. Set `XRAY_VERIFY_REUSED_HASH=1` to hash metadata-matching indexed text files before reuse, or use `scan_project` with `force: true` or `verify: true` for strict reprocessing.
+
+Symbol and relationship results are heuristic unless a future parser-backed adapter is explicitly reported as active. The current index does not provide compiler-level type, reference, call, or inheritance resolution.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

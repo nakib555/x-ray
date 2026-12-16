@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, symlink, writeFile, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { XRayIndex } from "../src/xray.js";
@@ -102,6 +102,47 @@ describe("XRayIndex", () => {
     expect((await xray.shortestPath("a.ts", "c.ts")).found).toBe(true);
     expect((await xray.affected("c.ts", 2)).affected.map(item => item.id)).toContain("a.ts");
     expect((await xray.graphNeighbors("b.ts", "out")).neighbors[0]?.id).toBe("c.ts");
+  });
+
+  it("removes dependency edges when a provider becomes binary or loses imports", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-edge-refresh-"));
+    await writeFile(path.join(root, "a.ts"), "import { b } from './b';\nexport const a = b;\n");
+    await writeFile(path.join(root, "b.ts"), "import { c } from './c';\nexport const b = c;\n");
+    await writeFile(path.join(root, "c.ts"), "export const c = 1;\n");
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    expect((await xray.graphNeighbors("b.ts", "out")).neighbors.map(edge => edge.id)).toContain("c.ts");
+    await writeFile(path.join(root, "b.ts"), Buffer.from([0, 1, 2, 3]));
+    await xray.scan({ verify: true });
+    expect((await xray.graphNeighbors("b.ts", "out")).neighbors).toHaveLength(0);
+    await writeFile(path.join(root, "b.ts"), "export const b = 2;\n");
+    await xray.scan({ verify: true });
+    expect((await xray.graphNeighbors("b.ts", "out")).neighbors).toHaveLength(0);
+  });
+
+  it("supports optional strict hash verification for same-size, same-timestamp changes", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-freshness-"));
+    const file = path.join(root, "same.ts");
+    await writeFile(file, "export function one() {}\n");
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    const originalStat = await stat(file);
+    await writeFile(file, "export function two() {}\n");
+    await utimes(file, originalStat.atime, originalStat.mtime);
+    const replacementStat = await stat(file);
+    const indexedRecord = xray.data.files.find(record => record.path === "same.ts")!;
+    indexedRecord.mtimeMs = replacementStat.mtimeMs;
+    delete indexedRecord.mtimeNs;
+    await xray.saveAtomic();
+    delete process.env.XRAY_VERIFY_REUSED_HASH;
+    const metadataScan = await xray.scan();
+    expect(metadataScan.scan_stats.verification).toBe("metadata-hints");
+    process.env.XRAY_VERIFY_REUSED_HASH = "1";
+    try {
+      const strictScan = await xray.scan();
+      expect(strictScan.scan_stats.reused_files).toBe(0);
+      expect(strictScan.symbols.some(symbol => symbol.name === "two")).toBe(true);
+    } finally { delete process.env.XRAY_VERIFY_REUSED_HASH; }
   });
 
   it("clips oversized source requests without weakening freshness checks", async () => {

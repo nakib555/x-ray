@@ -14,7 +14,7 @@ import { diagnoseCommand, inspectEnvironment } from "./environment-capabilities.
 
 const root = process.env.XRAY_ROOT || process.cwd();
 const index = new XRayIndex(root);
-const version = "0.4.0";
+const version = "0.4.1";
 const MAX_HTTP_BODY_BYTES = Number(process.env.XRAY_MAX_HTTP_BODY_BYTES ?? 1_000_000);
 const HTTP_AUTH_TOKEN = process.env.XRAY_HTTP_AUTH_TOKEN;
 
