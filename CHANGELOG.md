@@ -2,6 +2,8 @@
 
 Added read-only `inspect_environment` and `diagnose_command` tools. They report discovered shell, runtime, executable, package, permission, allowlist, timeout, output, and HTTP-body capabilities; classify command limitations; and recommend compatible discovered alternatives without becoming a competing shell executor.
 
+Hardened guarded patching with realpath checks, atomic replacement, pre-write conflict detection, backup manifests, backup integrity verification, post-write verification, and rollback conflict protection.
+
 ## 0.4.0 — guarded capability foundations
 
 Added optional parser-adapter contracts, opt-in Tree-sitter capability detection, tokenizer-backed estimates, optional Playwright page observation, approved command execution, hash-checked patch preview/application, backups and rollback, and documentation of the capability policy.

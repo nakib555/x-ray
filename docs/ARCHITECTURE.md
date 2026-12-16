@@ -8,7 +8,7 @@ The server separates three activities:
 
 1. **Local inspection** reads project files on the machine that runs X-RAY.
 2. **Context retrieval** selects only the records and source ranges requested by the MCP client.
-3. **Source editing** is not included in this milestone. The current server is read-only.
+3. **Source editing** is limited to explicitly gated, hash-checked patch operations with backups and rollback. The default workflow remains read-only.
 
 The MCP client decides whether retrieved text is sent to a model. X-RAY itself has no model credential and makes no external AI call.
 
@@ -90,7 +90,7 @@ XRAY_ROOT=/path/to/project npm run http
 
 The MCP endpoint is `/mcp`. The health endpoint is `/health`. HTTP mode is useful when the MCP client can connect to an `httpUrl`, but the machine running X-RAY must be able to read the project root.
 
-The current HTTP implementation is stateless. It creates the read-only MCP server for each request and does not retain client conversation state. This is suitable for discovery and bounded read tools. Authentication and public deployment are outside this milestone.
+The current HTTP implementation is stateless. It creates the MCP server for each request and does not retain client conversation state. It requires `XRAY_HTTP_AUTH_TOKEN` for every request, defaults to loopback, and requires `XRAY_HTTP_ALLOW_REMOTE=1` before a non-loopback bind. Public deployment still requires an operator-supplied HTTPS and network boundary.
 
 ## Tool contracts
 

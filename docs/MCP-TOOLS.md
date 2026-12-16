@@ -76,4 +76,4 @@ All graph results have hard limits and compact fields. Full compiler-level call 
 
 `run_approved_command` requires `XRAY_ENABLE_EXECUTION=1`. It accepts only commands in `XRAY_ALLOWED_COMMANDS` or the conservative built-in allowlist, uses `shell: false`, keeps the working directory under the project root, enforces a timeout, and bounds output.
 
-`propose_patch` is always read-only. `apply_patch` requires `XRAY_ENABLE_MUTATIONS=1`, an exact expected SHA-256 hash, a valid line range, and the literal approval value `true`. It creates a backup before writing. `rollback_patch` requires the same mutation gate and explicit approval.
+`propose_patch` is always read-only. `apply_patch` requires `XRAY_ENABLE_MUTATIONS=1`, an exact expected SHA-256 hash, a valid line range, and the literal approval value `true`. It creates an integrity-recorded backup, rechecks the target before replacement, writes atomically, and verifies the resulting hash. `rollback_patch` requires the same mutation gate and explicit approval; it verifies the backup manifest and refuses to overwrite a target that changed after patch application.

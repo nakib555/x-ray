@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { estimateTokens } from "../src/token-budget.js";
 import { runApprovedCommand } from "../src/command-runner.js";
-import { applyPatch, proposePatch } from "../src/change-engine.js";
+import { applyPatch, proposePatch, rollbackPatch } from "../src/change-engine.js";
 import { RegexFallbackAdapter, getParserCapabilities } from "../src/parser-adapters.js";
 import { inspectPage } from "../src/visual-observer.js";
 import { diagnoseCommand, inspectEnvironment } from "../src/environment-capabilities.js";
@@ -56,6 +56,36 @@ describe("v0.4 guarded capabilities", () => {
     delete process.env.XRAY_ENABLE_MUTATIONS;
     try { await expect(applyPatch(root, plan, true)).rejects.toThrow("disabled"); }
     finally { if (old === undefined) delete process.env.XRAY_ENABLE_MUTATIONS; else process.env.XRAY_ENABLE_MUTATIONS = old; }
+  });
+
+  it("applies and rolls back a patch with integrity checks", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-rollback-"));
+    const file = path.join(root, "file.txt");
+    const original = "one\ntwo\n";
+    await writeFile(file, original);
+    const old = process.env.XRAY_ENABLE_MUTATIONS;
+    process.env.XRAY_ENABLE_MUTATIONS = "1";
+    try {
+      const plan = { path: "file.txt", startLine: 2, endLine: 2, replacement: "changed", expectedHash: sha(original), reason: "test" };
+      const applied = await applyPatch(root, plan, true);
+      expect(await (await import("node:fs/promises")).readFile(file, "utf8")).toBe("one\nchanged\n");
+      await expect(rollbackPatch(root, applied.backup, true)).resolves.toMatchObject({ restored: "file.txt" });
+      expect(await (await import("node:fs/promises")).readFile(file, "utf8")).toBe(original);
+    } finally { if (old === undefined) delete process.env.XRAY_ENABLE_MUTATIONS; else process.env.XRAY_ENABLE_MUTATIONS = old; }
+  });
+
+  it("refuses rollback after an unrelated target change", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-rollback-conflict-"));
+    const file = path.join(root, "file.txt");
+    const original = "one\n";
+    await writeFile(file, original);
+    const old = process.env.XRAY_ENABLE_MUTATIONS;
+    process.env.XRAY_ENABLE_MUTATIONS = "1";
+    try {
+      const applied = await applyPatch(root, { path: "file.txt", startLine: 1, endLine: 1, replacement: "two", expectedHash: sha(original), reason: "test" }, true);
+      await writeFile(file, "unrelated change\n");
+      await expect(rollbackPatch(root, applied.backup, true)).rejects.toThrow("changed since patch application");
+    } finally { if (old === undefined) delete process.env.XRAY_ENABLE_MUTATIONS; else process.env.XRAY_ENABLE_MUTATIONS = old; }
   });
 
   it("provides a parser fallback and capability report", async () => {
