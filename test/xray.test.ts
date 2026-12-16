@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { XRayIndex } from "../src/xray.js";
+
+describe("XRayIndex", () => {
+  it("indexes symbols and rejects path escape", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-"));
+    await writeFile(path.join(root, "app.ts"), "export function greet(name: string) { return `Hi ${name}`; }\n");
+    const xray = new XRayIndex(root);
+    const data = await xray.scan();
+    expect(data.symbols.some(s => s.name === "greet")).toBe(true);
+    expect((await xray.sourceRange("app.ts", 1, 1)).text).toContain("greet");
+    await expect(xray.sourceRange("../outside.txt")).rejects.toThrow("outside");
+  });
+
+  it("keeps unfamiliar text and binary files visible", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-any-"));
+    await writeFile(path.join(root, "custom.langx"), "module Example\nVALUE = important_setting\n");
+    await writeFile(path.join(root, "image.bin"), Buffer.from([0, 1, 2, 3]));
+    const xray = new XRayIndex(root);
+    const data = await xray.scan();
+    expect(data.files.find(f => f.path === "custom.langx")?.indexed).toBe(true);
+    expect(data.files.find(f => f.path === "image.bin")?.reason).toBe("binary");
+    expect((await xray.search("important_setting"))[0]?.path).toBe("custom.langx");
+  });
+
+  it("reuses unchanged files, refreshes changed files, removes deletions, and blocks secrets", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-incremental-"));
+    await writeFile(path.join(root, "app.ts"), "export function first() { return 1; }\n");
+    await writeFile(path.join(root, ".env"), "TOKEN=do-not-read\n");
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    const reused = await xray.scan();
+    expect(reused.scan_stats.reused_files).toBeGreaterThanOrEqual(1);
+    await writeFile(path.join(root, "app.ts"), "export function second() { return 2; }\n");
+    const changed = await xray.scan();
+    expect(changed.symbols.some(s => s.name === "second")).toBe(true);
+    await rm(path.join(root, "app.ts"));
+    const removed = await xray.scan({ verify: true });
+    expect(removed.scan_stats.removed_files).toBeGreaterThanOrEqual(1);
+    await expect(xray.sourceRange(".env")).rejects.toThrow("indexed text file");
+  });
+
+  it("rejects stale content and symlink escapes", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-safety-"));
+    const outside = await mkdtemp(path.join(tmpdir(), "xray-outside-"));
+    await writeFile(path.join(root, "app.ts"), "export function stable() { return 1; }\n");
+    await writeFile(path.join(outside, "secret.ts"), "export const leaked = true;\n");
+    await symlink(path.join(outside, "secret.ts"), path.join(root, "link.ts"));
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    await writeFile(path.join(root, "app.ts"), "export function changed() { return 2; }\n");
+    await expect(xray.sourceRange("app.ts")).rejects.toThrow("changed since indexing");
+    await expect(xray.sourceRange("link.ts")).rejects.toThrow("indexed text file");
+  });
+
+  it("does not repeatedly scan a valid empty project", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-empty-"));
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    const first = await xray.overview();
+    const second = await xray.overview();
+    expect(first.files).toBe(0);
+    expect(second.generation).toBe(first.generation);
+  });
+
+  it("returns explainable task context and keeps symbol search independent", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-retrieval-"));
+    await writeFile(path.join(root, "feature.ts"), "// billing marker\nexport function chargeUser() { return '😀'; }\n");
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    const symbols = await xray.searchSymbols("chargeUser", 1);
+    expect(symbols[0]?.name).toBe("chargeUser");
+    expect(symbols[0]?.score_components.exact_name).toBeGreaterThan(0);
+    const context = await xray.context("billing marker", { mode: "quick", budgetBytes: 1000 });
+    expect(context.source_ranges[0]?.matchType).toBe("content-posting");
+    expect(context.retrieval_stats.budget_type).toBe("utf8-bytes");
+    expect(context.sufficiency).toBeDefined();
+  });
+
+  it("enforces an optional model-token budget", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-token-budget-"));
+    await writeFile(path.join(root, "feature.ts"), "// token budget marker\nexport function first() { return 'one'; }\nexport function second() { return 'two'; }\n");
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    const context = await xray.context("token budget marker", { mode: "quick", budgetBytes: 2000, budgetTokens: 128 });
+    expect(context.retrieval_stats.source_tokens_retrieved).toBeLessThanOrEqual(128);
+    expect(context.retrieval_stats.budget_tokens).toBe(128);
+    expect(context.retrieval_stats.budget_type).toBe("utf8-bytes-and-model-tokens");
+  });
+
+  it("supports bounded graph traversal and impact analysis", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-graph-"));
+    await writeFile(path.join(root, "a.ts"), "import { b } from './b';\nexport function a() { return b; }\n");
+    await writeFile(path.join(root, "b.ts"), "import { c } from './c';\nexport function b() { return c; }\n");
+    await writeFile(path.join(root, "c.ts"), "export const c = 1;\n");
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    expect((await xray.graphStats()).edges).toBeGreaterThanOrEqual(2);
+    expect((await xray.shortestPath("a.ts", "c.ts")).found).toBe(true);
+    expect((await xray.affected("c.ts", 2)).affected.map(item => item.id)).toContain("a.ts");
+    expect((await xray.graphNeighbors("b.ts", "out")).neighbors[0]?.id).toBe("c.ts");
+  });
+
+  it("clips oversized source requests without weakening freshness checks", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-source-limit-"));
+    await writeFile(path.join(root, "large.ts"), Array.from({ length: 400 }, (_, i) => `export const line${i} = ${i};`).join("\n"));
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    const result = await xray.sourceRange("large.ts", 1, 10000);
+    expect(result.endLine).toBe(240);
+    expect(result.truncated).toBe(true);
+    expect(result.freshness).toBe("verified");
+  });
+});

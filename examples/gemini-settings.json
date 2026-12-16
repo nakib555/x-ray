@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "project-xray": {
+      "command": "node",
+      "args": ["/absolute/path/to/project-xray-mcp/dist/server.js"],
+      "cwd": "/absolute/path/to/your/project",
+      "env": { "XRAY_ROOT": "/absolute/path/to/your/project" },
+      "timeout": 600000,
+      "trust": false,
+      "includeTools": [
+        "scan_project",
+        "project_overview",
+        "get_index_status",
+        "search_files",
+        "search_symbols",
+        "graph_stats",
+        "get_graph_node",
+        "get_graph_neighbors",
+        "shortest_graph_path",
+        "affected_files",
+        "get_source_range",
+        "retrieve_task_context",
+        "estimate_tokens"
+      ]
+    }
+  }
+}

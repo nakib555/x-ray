@@ -1,0 +1,44 @@
+{
+  "name": "project-xray-mcp",
+  "version": "0.4.0",
+  "description": "Local-first project intelligence MCP server with token-efficient retrieval, graph queries, and guarded change capabilities",
+  "type": "module",
+  "private": false,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "project-xray": "dist/server.js"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "examples",
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "http": "node dist/server.js --http",
+    "dev": "tsx src/server.ts",
+    "test": "vitest run",
+    "check": "npm run build && npm test",
+    "prepack": "npm run check"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "gpt-tokenizer": "^4.1.2",
+    "tree-sitter-typescript": "^0.23.2",
+    "web-tree-sitter": "^0.27.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
