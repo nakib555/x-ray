@@ -72,7 +72,7 @@ All graph results have hard limits and compact fields. Full compiler-level call 
 
 Its structured fields separate `executableAvailable`, `executionEnabled`, and `allowedByPolicy`. `status` is `executable_available_allowed`, `executable_available_execution_disabled`, `executable_available_not_allowlisted`, or `executable_unavailable`; binary presence alone is never reported as executable by X-RAY policy. Diagnosis uses path discovery only and does not run the requested command or its version flag.
 
-`estimate_tokens` returns tokenizer-backed counts when `gpt-tokenizer` is available. It always separates token counts from UTF-8 bytes and labels the tokenizer.
+`estimate_tokens` requires the installed `gpt-tokenizer` runtime dependency and returns exact tokenizer-backed counts. It always separates token counts from UTF-8 bytes and labels the tokenizer; a missing dependency is an installation/configuration error rather than a silent UTF-8 fallback.
 
 `inspect_page` uses Playwright only when `XRAY_ENABLE_BROWSER=1`. The optional package must be installed separately. It returns compact page text, visible controls, console errors, failed requests, and an optional screenshot flag.
 

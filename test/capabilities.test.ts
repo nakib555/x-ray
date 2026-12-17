@@ -16,7 +16,7 @@ describe("v0.4 guarded capabilities", () => {
   it("reports token counts separately from UTF-8 bytes", async () => {
     const result = await estimateTokens("বাংলা 😀 code");
     expect(result.utf8Bytes).toBeGreaterThan(result.tokens);
-    expect(result.tokenizer.length).toBeGreaterThan(0);
+    expect(result).toMatchObject({ exact: true, tokenizer: "gpt-tokenizer" });
   });
 
   it("keeps command execution disabled by default", async () => {

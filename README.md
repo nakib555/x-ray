@@ -18,7 +18,7 @@ The default workflow is read-only. Source stays on the machine running X-RAY unl
 - Allowlisted non-shell command execution.
 - Hash-checked patch proposals, approved application, backups, and rollback.
 
-The optional browser, command, and mutation features are disabled by default.
+The optional browser, command, and mutation features are disabled by default. `gpt-tokenizer` is a required runtime dependency because token budgets must use model-token counts; run `npm ci` before starting X-RAY.
 
 ## Requirements
 
