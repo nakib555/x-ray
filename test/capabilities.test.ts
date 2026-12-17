@@ -88,6 +88,19 @@ describe("v0.4 guarded capabilities", () => {
     } finally { if (old === undefined) delete process.env.XRAY_ENABLE_MUTATIONS; else process.env.XRAY_ENABLE_MUTATIONS = old; }
   });
 
+  it("preserves CRLF line endings when applying a patch", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-crlf-patch-"));
+    const file = path.join(root, "file.txt");
+    const original = "one\r\ntwo\r\n";
+    await writeFile(file, original);
+    const old = process.env.XRAY_ENABLE_MUTATIONS;
+    process.env.XRAY_ENABLE_MUTATIONS = "1";
+    try {
+      await applyPatch(root, { path: "file.txt", startLine: 2, endLine: 2, replacement: "changed", expectedHash: sha(original), reason: "test" }, true);
+      expect(await (await import("node:fs/promises")).readFile(file, "utf8")).toBe("one\r\nchanged\r\n");
+    } finally { if (old === undefined) delete process.env.XRAY_ENABLE_MUTATIONS; else process.env.XRAY_ENABLE_MUTATIONS = old; }
+  });
+
   it("provides a parser fallback and capability report", async () => {
     const parsed = new RegexFallbackAdapter().parse({ path: "example.py", content: "def hello(name):\n  return name" });
     expect(parsed.symbols.some((symbol) => symbol.name === "hello")).toBe(true);

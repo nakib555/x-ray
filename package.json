@@ -26,6 +26,11 @@
     "dev": "tsx src/server.ts",
     "test": "vitest run",
     "check": "npm run build && npm test",
+    "simulate:100": "npm run build && node scripts/simulate-100.mjs",
+    "simulate:1000": "npm run build && node scripts/simulate-1000.mjs",
+    "scenario:assistant": "npm run build && node scripts/scenario-code-assistant.mjs",
+    "scenario:assistant:10": "npm run build && node scripts/scenario-10-more.mjs",
+    "scenario:hardest": "npm run build && node scripts/scenario-hardest.mjs",
     "prepack": "npm run check"
   },
   "dependencies": {

@@ -17,10 +17,12 @@ export async function proposePatch(root: string, plan: PatchPlan) {
   const bytes = await fs.readFile(abs);
   const currentHash = sha(bytes);
   if (currentHash !== plan.expectedHash) throw new Error("Patch baseline hash does not match current file");
-  const lines = bytes.toString("utf8").split(/\r?\n/);
+  const source = bytes.toString("utf8");
+  const newline = source.includes("\r\n") ? "\r\n" : "\n";
+  const lines = source.split(/\r?\n/);
   if (plan.startLine < 1 || plan.endLine < plan.startLine || plan.endLine > lines.length) throw new Error("Patch line range is invalid");
   const next = [...lines.slice(0, plan.startLine - 1), plan.replacement, ...lines.slice(plan.endLine)];
-  const preview = next.join("\n");
+  const preview = next.join(newline);
   return { ...plan, currentHash, preview, changedBytes: Buffer.byteLength(preview, "utf8") - bytes.length };
 }
 

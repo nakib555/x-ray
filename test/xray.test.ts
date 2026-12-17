@@ -26,6 +26,16 @@ describe("XRayIndex", () => {
     expect((await xray.search("important_setting"))[0]?.path).toBe("custom.langx");
   });
 
+  it("does not hide ordinary token service source as a secret", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-token-service-"));
+    await writeFile(path.join(root, "token-service.ts"), "export function rotateToken() { return true; }\n");
+    await writeFile(path.join(root, "refresh-token.json"), "{\"value\":\"secret\"}\n");
+    const xray = new XRayIndex(root);
+    const data = await xray.scan({ force: true, verify: true });
+    expect(data.files.find(file => file.path === "token-service.ts")?.indexed).toBe(true);
+    expect(data.files.find(file => file.path === "refresh-token.json")?.reason).toBe("secret");
+  });
+
   it("reuses unchanged files, refreshes changed files, removes deletions, and blocks secrets", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "xray-incremental-"));
     await writeFile(path.join(root, "app.ts"), "export function first() { return 1; }\n");
@@ -66,6 +76,18 @@ describe("XRayIndex", () => {
     expect(second.generation).toBe(first.generation);
   });
 
+  it("rebuilds after an unsupported persisted index version", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-version-recovery-"));
+    await writeFile(path.join(root, "app.ts"), "export function recovered() { return true; }\n");
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    await writeFile(xray.dbPath, JSON.stringify({ version: 999, root, files: [], symbols: [], edges: [] }));
+    const recovered = new XRayIndex(root);
+    await recovered.ensureLoaded();
+    expect((await recovered.overview()).files).toBe(1);
+    expect((await recovered.searchSymbols("recovered"))[0]?.name).toBe("recovered");
+  });
+
   it("returns explainable task context and keeps symbol search independent", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "xray-retrieval-"));
     await writeFile(path.join(root, "feature.ts"), "// billing marker\nexport function chargeUser() { return '😀'; }\n");
@@ -102,6 +124,36 @@ describe("XRayIndex", () => {
     expect((await xray.shortestPath("a.ts", "c.ts")).found).toBe(true);
     expect((await xray.affected("c.ts", 2)).affected.map(item => item.id)).toContain("a.ts");
     expect((await xray.graphNeighbors("b.ts", "out")).neighbors[0]?.id).toBe("c.ts");
+  });
+
+  it("indexes bare side-effect imports", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-side-effect-import-"));
+    await writeFile(path.join(root, "entry.ts"), "import './dependency';\nexport const entry = true;\n");
+    await writeFile(path.join(root, "dependency.ts"), "export const dependency = true;\n");
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    expect((await xray.graphNeighbors("entry.ts", "out")).neighbors.map(edge => edge.id)).toEqual(["dependency.ts"]);
+  });
+
+  it("resolves TypeScript ESM .js specifiers to source files", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-esm-specifier-"));
+    await writeFile(path.join(root, "entry.ts"), "import { dependency } from './dependency.js';\nexport function entry() { return dependency; }\n");
+    await writeFile(path.join(root, "dependency.ts"), "export const dependency = true;\n");
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    expect((await xray.graphNeighbors("entry.ts", "out")).neighbors.map(edge => edge.id)).toEqual(["dependency.ts"]);
+    expect((await xray.searchSymbols("import"))).toHaveLength(0);
+  });
+
+  it("resolves local workspace aliases in monorepo packages", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-workspace-alias-"));
+    await (await import("node:fs/promises")).mkdir(path.join(root, "packages"), { recursive: true });
+    await writeFile(path.join(root, "packages/gateway.ts"), "import { auth } from '@auth/public.js';\nexport function gateway() { return auth; }\n");
+    await (await import("node:fs/promises")).mkdir(path.join(root, "packages/auth/src"), { recursive: true });
+    await writeFile(path.join(root, "packages/auth/src/public.ts"), "export const auth = true;\n");
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    expect((await xray.graphNeighbors("packages/gateway.ts", "out")).neighbors.map(edge => edge.id)).toEqual(["packages/auth/src/public.ts"]);
   });
 
   it("removes dependency edges when a provider becomes binary or loses imports", async () => {
