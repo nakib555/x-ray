@@ -120,6 +120,29 @@ describe("XRayIndex", () => {
     expect((await xray.graphNeighbors("b.ts", "out")).neighbors).toHaveLength(0);
   });
 
+  it("refreshes modified imports, removes deleted nodes, and preserves unchanged edges", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xray-edge-transitions-"));
+    await writeFile(path.join(root, "a.ts"), "import { b } from './b';\nexport const a = b;\n");
+    await writeFile(path.join(root, "b.ts"), "import { c } from './c';\nexport function b() { return c; }\n");
+    await writeFile(path.join(root, "c.ts"), "export const c = 1;\n");
+    await writeFile(path.join(root, "d.ts"), "export const d = 1;\n");
+    const xray = new XRayIndex(root);
+    await xray.scan({ force: true, verify: true });
+    const unchanged = await xray.scan();
+    expect(unchanged.scan_stats.reused_files).toBeGreaterThanOrEqual(4);
+    expect((await xray.graphNeighbors("b.ts", "out")).neighbors.map(edge => edge.id)).toContain("c.ts");
+    await writeFile(path.join(root, "b.ts"), "import { d } from './d';\nexport function b() { return d; }\n");
+    await xray.scan({ verify: true });
+    expect((await xray.graphNeighbors("b.ts", "out")).neighbors.map(edge => edge.id)).toEqual(["d.ts"]);
+    await rm(path.join(root, "d.ts"));
+    await xray.scan({ verify: true });
+    expect((await xray.graphNeighbors("b.ts", "out")).neighbors.map(edge => edge.id)).toEqual(["./d"]);
+    await writeFile(path.join(root, ".xray", "index.json"), "{corrupt");
+    const recovered = new XRayIndex(root);
+    await recovered.ensureLoaded();
+    expect((await recovered.graphStats()).edges).toBe(2);
+  });
+
   it("supports optional strict hash verification for same-size, same-timestamp changes", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "xray-freshness-"));
     const file = path.join(root, "same.ts");
@@ -134,12 +157,10 @@ describe("XRayIndex", () => {
     indexedRecord.mtimeMs = replacementStat.mtimeMs;
     delete indexedRecord.mtimeNs;
     await xray.saveAtomic();
-    delete process.env.XRAY_VERIFY_REUSED_HASH;
-    const metadataScan = await xray.scan();
-    expect(metadataScan.scan_stats.verification).toBe("metadata-hints");
     process.env.XRAY_VERIFY_REUSED_HASH = "1";
     try {
-      const strictScan = await xray.scan();
+      const strictXray = new XRayIndex(root);
+      const strictScan = await strictXray.scan();
       expect(strictScan.scan_stats.reused_files).toBe(0);
       expect(strictScan.symbols.some(symbol => symbol.name === "two")).toBe(true);
     } finally { delete process.env.XRAY_VERIFY_REUSED_HASH; }

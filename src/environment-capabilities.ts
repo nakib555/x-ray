@@ -23,11 +23,12 @@ export type EnvironmentCapabilityProfile = {
   restrictions: { executionEnabled: boolean; allowedCommands: string[]; defaultTimeoutMs: number; maxOutputBytes: number; httpMaxBodyBytes: number; notes: string[] };
 };
 
-async function probeExecutable(executable: string): Promise<Probe> {
+async function probeExecutable(executable: string, includeVersion = true): Promise<Probe> {
   const locator = process.platform === "win32" ? "where.exe" : "which";
   try {
     const located = await execFileAsync(locator, [executable], { timeout: 1500, maxBuffer: 16_000 });
     const executablePath = located.stdout.trim().split(/\r?\n/)[0];
+    if (!includeVersion) return { executable, available: true, path: executablePath };
     try {
       const version = await execFileAsync(executable, ["--version"], { timeout: 1500, maxBuffer: 16_000 });
       return { executable, available: true, path: executablePath, version: `${version.stdout}${version.stderr}`.trim().split(/\r?\n/)[0] };
@@ -59,8 +60,8 @@ function shellInfo() {
   return { type: shellPath ? path.basename(shellPath) : (process.platform === "win32" ? "cmd.exe" : "unknown"), ...(shellPath ? { path: shellPath } : {}) };
 }
 
-export async function inspectEnvironment(root = process.cwd()): Promise<EnvironmentCapabilityProfile> {
-  const probes = await Promise.all(PROBES.map(probeExecutable));
+export async function inspectEnvironment(root = process.cwd(), options: { includeVersions?: boolean } = {}): Promise<EnvironmentCapabilityProfile> {
+  const probes = await Promise.all(PROBES.map(executable => probeExecutable(executable, options.includeVersions !== false)));
   const permissions = await Promise.all([fsConstants.R_OK, fsConstants.W_OK, fsConstants.X_OK].map(async flag => { try { await access(root, flag); return true; } catch { return false; } }));
   const manifest = await readManifest(root);
   const allowedCommands = (process.env.XRAY_ALLOWED_COMMANDS ?? DEFAULT_ALLOWED.join(",")).split(",").map(value => value.trim()).filter(Boolean);
@@ -78,7 +79,7 @@ export async function inspectEnvironment(root = process.cwd()): Promise<Environm
 
 export async function diagnoseCommand(command: string, root = process.cwd()) {
   const executable = path.basename(command.trim().split(/\s+/)[0] ?? "");
-  const profile = await inspectEnvironment(root);
+  const profile = await inspectEnvironment(root, { includeVersions: false });
   const probe = profile.executables.find(item => item.executable === executable);
   const executableAvailable = probe?.available === true;
   const executionEnabled = profile.restrictions.executionEnabled;
@@ -87,11 +88,11 @@ export async function diagnoseCommand(command: string, root = process.cwd()) {
     const candidate = alternative.split(/\s+/)[0];
     return profile.executables.some(item => item.executable === candidate && item.available);
   });
-  let status: "available" | "unavailable" | "prohibited" | "disabled" = "unavailable";
-  if (!executableAvailable) status = "unavailable";
-  else if (!executionEnabled) status = "disabled";
-  else if (!allowedByPolicy) status = "prohibited";
-  else status = "available";
-  const reason = status === "available" ? "Executable is present, execution is enabled, and the command is allowed by policy." : status === "disabled" ? "Executable is present, but X-RAY command execution is disabled." : status === "prohibited" ? "Executable is present, but the command is not in XRAY_ALLOWED_COMMANDS." : "Executable was not discovered through the supported capability probe.";
+  let status: "executable_available_execution_disabled" | "executable_available_allowed" | "executable_available_not_allowlisted" | "executable_unavailable" = "executable_unavailable";
+  if (!executableAvailable) status = "executable_unavailable";
+  else if (!executionEnabled) status = "executable_available_execution_disabled";
+  else if (!allowedByPolicy) status = "executable_available_not_allowlisted";
+  else status = "executable_available_allowed";
+  const reason = status === "executable_available_allowed" ? "Executable is present, execution is enabled, and the command is allowed by policy." : status === "executable_available_execution_disabled" ? "Executable is present, but X-RAY command execution is disabled." : status === "executable_available_not_allowlisted" ? "Executable is present, but the command is not in XRAY_ALLOWED_COMMANDS." : "Executable was not discovered through the supported capability probe.";
   return { command, executable, executableAvailable, executionEnabled, allowedByPolicy, status, reason, alternatives, profile: { workingDirectory: profile.workingDirectory, shell: profile.shell, executionEnabled, allowedCommands: profile.restrictions.allowedCommands, timeoutMs: profile.restrictions.defaultTimeoutMs, maxOutputBytes: profile.restrictions.maxOutputBytes } };
 }

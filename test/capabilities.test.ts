@@ -118,7 +118,7 @@ describe("v0.4 guarded capabilities", () => {
     process.env.XRAY_ALLOWED_COMMANDS = "node";
     try {
       const result = await diagnoseCommand("npm --version", process.cwd());
-      expect(result.status).toBe("prohibited");
+      expect(result.status).toBe("executable_available_not_allowlisted");
       expect(result.executableAvailable).toBe(true);
       expect(result.executionEnabled).toBe(true);
       expect(result.allowedByPolicy).toBe(false);
@@ -136,9 +136,22 @@ describe("v0.4 guarded capabilities", () => {
     delete process.env.XRAY_ALLOWED_COMMANDS;
     try {
       const disabled = await diagnoseCommand("node --version", process.cwd());
-      expect(disabled).toMatchObject({ executableAvailable: true, executionEnabled: false, status: "disabled" });
+      expect(disabled).toMatchObject({ executableAvailable: true, executionEnabled: false, status: "executable_available_execution_disabled" });
       const unavailable = await diagnoseCommand("xray-command-that-does-not-exist", process.cwd());
-      expect(unavailable).toMatchObject({ executableAvailable: false, status: "unavailable" });
+      expect(unavailable).toMatchObject({ executableAvailable: false, status: "executable_unavailable" });
+    } finally {
+      if (oldEnabled === undefined) delete process.env.XRAY_ENABLE_EXECUTION; else process.env.XRAY_ENABLE_EXECUTION = oldEnabled;
+      if (oldAllowlist === undefined) delete process.env.XRAY_ALLOWED_COMMANDS; else process.env.XRAY_ALLOWED_COMMANDS = oldAllowlist;
+    }
+  });
+
+  it("reports an available allowlisted executable without executing it", async () => {
+    const oldEnabled = process.env.XRAY_ENABLE_EXECUTION;
+    const oldAllowlist = process.env.XRAY_ALLOWED_COMMANDS;
+    process.env.XRAY_ENABLE_EXECUTION = "1";
+    process.env.XRAY_ALLOWED_COMMANDS = "node";
+    try {
+      await expect(diagnoseCommand("node --version", process.cwd())).resolves.toMatchObject({ executableAvailable: true, executionEnabled: true, allowedByPolicy: true, status: "executable_available_allowed" });
     } finally {
       if (oldEnabled === undefined) delete process.env.XRAY_ENABLE_EXECUTION; else process.env.XRAY_ENABLE_EXECUTION = oldEnabled;
       if (oldAllowlist === undefined) delete process.env.XRAY_ALLOWED_COMMANDS; else process.env.XRAY_ALLOWED_COMMANDS = oldAllowlist;

@@ -70,7 +70,7 @@ All graph results have hard limits and compact fields. Full compiler-level call 
 
 `diagnose_command` accepts a command string and reports whether its executable is discovered, unavailable, or prohibited by the current X-RAY policy. It may recommend an already discovered alternative, but never runs the requested command. X-RAY remains complementary to the host assistant's shell capability rather than replacing it.
 
-Its structured fields separate `executableAvailable`, `executionEnabled`, and `allowedByPolicy`. `status` is `available`, `disabled`, `prohibited`, or `unavailable`; binary presence alone is never reported as executable by X-RAY policy.
+Its structured fields separate `executableAvailable`, `executionEnabled`, and `allowedByPolicy`. `status` is `executable_available_allowed`, `executable_available_execution_disabled`, `executable_available_not_allowlisted`, or `executable_unavailable`; binary presence alone is never reported as executable by X-RAY policy. Diagnosis uses path discovery only and does not run the requested command or its version flag.
 
 `estimate_tokens` returns tokenizer-backed counts when `gpt-tokenizer` is available. It always separates token counts from UTF-8 bytes and labels the tokenizer.
 

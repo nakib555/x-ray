@@ -21,14 +21,15 @@ The index helper carried forward all prior outgoing edges whenever it added a fi
 
 `src/xray.ts` now carries previous dependency edges forward only for genuinely reused records. Reprocessed files generate fresh edges, while binary, unreadable, oversized, secret, excluded, and deleted paths contribute no stale outgoing edges. File metadata now records nanosecond timestamps when available through bigint stat mode. Normal scans retain the metadata fast path; setting `XRAY_VERIFY_REUSED_HASH=1` hashes metadata-matching indexed text files before reuse. Strict `force` or `verify` scans remain available.
 
-`diagnose_command` now returns independent `executableAvailable`, `executionEnabled`, and `allowedByPolicy` fields. Its status is `available`, `disabled`, `prohibited`, or `unavailable`, so a present binary is not reported as executable by X-RAY when policy disables execution.
+`diagnose_command` now returns independent `executableAvailable`, `executionEnabled`, and `allowedByPolicy` fields. Its status is `executable_available_allowed`, `executable_available_execution_disabled`, `executable_available_not_allowlisted`, or `executable_unavailable`, so a present binary is not reported as executable by X-RAY when policy disables execution. Diagnosis uses path discovery only and does not run the requested command or its version flag.
 
 The project patch version is synchronized at `0.4.1` in package metadata, lockfile, and server runtime. Documentation now states the actual heuristic-analysis boundary and freshness semantics.
 
 ## New regression tests
 
 - Dependency edges disappear when a provider becomes binary or loses imports.
-- Same-size, same-metadata replacement is reused by the fast path but detected when strict reused-file hashing is enabled.
+- Same-size replacement is detected through strict reused-file hashing after a metadata-collision fixture is prepared.
+- Import removal/modification, binary transition, deletion, unchanged reuse, and corrupt-index recovery are covered by graph regressions.
 - Command diagnosis distinguishes allowlist prohibition, execution-disabled state, and unavailable executables.
 - Existing indexing, graph, path-safety, retrieval, patch, rollback, and environment tests remain active.
 
@@ -43,7 +44,7 @@ npm test
 npm run check
 ```
 
-Final result: dependency installation succeeded, the build passed, `npm test` passed with 23 tests, and `npm run check` passed with 23 tests. No tests were skipped and no unresolved failures remained.
+Final result: dependency installation succeeded, the build passed, `npm test` passed with 25 tests, and `npm run check` passed with 25 tests. No tests were skipped and no unresolved failures remained.
 
 ## Remaining limitations
 

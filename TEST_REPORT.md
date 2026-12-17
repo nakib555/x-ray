@@ -16,7 +16,7 @@ npm run build && npm test
 
 - TypeScript build: passed.
 - Test files: 2 passed (`test/xray.test.ts`, `test/capabilities.test.ts`).
-- Tests: **20 passed**.
+- Tests: **25 passed**.
 - Skipped tests: none reported.
 - Unresolved test failures: none.
 
@@ -26,6 +26,8 @@ npm run build && npm test
 - Command diagnosis identifies an executable blocked by `XRAY_ALLOWED_COMMANDS`.
 - Patch application and rollback complete an integrity-checked round trip.
 - Rollback refuses to overwrite a target changed after patch application.
+- Graph regressions cover import modification/removal, binary transition, deletion, unchanged reuse, and corrupt-index recovery.
+- Command diagnosis covers unavailable, execution-disabled, not-allowlisted, and allowlisted states without running the requested command.
 
 ## Not yet covered
 
